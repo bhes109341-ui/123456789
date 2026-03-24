@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>幽靈圖書館單字挑戰 (語音版)</title>
+    <style>
+        body {
+            background-color: #1a1a2e;
+            color: #f0f0f0;
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #start-screen, #game-container {
+            background-color: #16213e;
+            padding: 30px;
+            border-radius: 20px;
+            border: 4px solid #4834d4;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            max-width: 500px;
+            width: 90%;
+        }
+
+        #game-container {
+            display: none;
+        }
+
+        h1 {
+            color: #95afc0;
+            text-shadow: 2px 2px #000;
+            margin-top: 0;
+        }
+
+        #ghost-icon {
+            font-size: 50px;
+            margin-bottom: 10px;
+            animation: float 2s infinite ease-in-out;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+
+        #word-display {
+            font-size: 3rem;
+            letter-spacing: 15px;
+            margin: 20px 0;
+            color: #f0932b;
+            font-weight: bold;
+        }
+
+        #hint {
+            font-size: 1.2rem;
+            color: #bebebe;
+            background: #0f3460;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        #lives-container {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+        }
+
+        #keyboard {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+            margin-top: 20px;
+        }
+
+        button.letter-btn {
+            background: #4834d4;
+            color: white;
+            border: none;
+            padding: 10px;
+            font-size: 1.1rem;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button.letter-btn:hover { background: #686de0; }
+        button.letter-btn:disabled { background: #30336b; color: #535c68; cursor: not-allowed; }
+
+        .action-btn {
+            background: #eb4d4b;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .action-btn:hover {
+            background: #ff7979;
+        }
+
+        #message {
+            margin-top: 20px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            min-height: 1.5em;
+        }
+        
+        #next-btn {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-screen">
+    <div id="ghost-icon">👻</div>
+    <h1>幽靈圖書館</h1>
+    <p>準備好迎接單字挑戰了嗎？<br>一共有 10 個秘密單字喔！</p>
+    <button class="action-btn" onclick="initGame()">推開大門進入</button>
+</div>
+
+<div id="game-container">
+    <div id="ghost-icon">👻</div>
+    <h1 id="level-title">幽靈圖書館</h1>
+    
+    <div id="lives-container">
+        蠟燭能量: <span id="candles">🕯️🕯️🕯️🕯️🕯️</span>
+    </div>
+
+    <div id="hint">提示會顯示在這裡</div>
+    <div id="word-display">_ _ _</div>
+
+    <div id="keyboard"></div>
+
+    <div id="message"></div>
+    <button id="next-btn" class="action-btn" onclick="nextRound()">下一關</button>
+</div>
+
+<script>
+    // 10個沒有圖案、提示簡單的單字
+    let words = [
+        { w: "CAT", h: "會喵喵叫的小動物，女巫最喜歡養黑色的。" },
+        { w: "BAT", h: "晚上才飛出來，喜歡倒吊在樹上睡覺的動物。" },
+        { w: "BOOK", h: "圖書館裡面最多，裡面寫著很多故事或魔法。" },
+        { w: "MOON", h: "晚上的天空才有，有時候圓圓的，有時候彎彎的。" },
+        { w: "RED", h: "蘋果的顏色，也是吸血鬼斗篷的顏色。" },
+        { w: "HAND", h: "你的身體有一部分，有五根手指頭，可以拿東西。" },
+        { w: "EYE", h: "臉上的器官，讓你可以看到黑暗中的東西。" },
+        { w: "FISH", h: "在水裡游來游去的動物。" },
+        { w: "DOG", h: "會汪汪叫的動物，可以幫忙看守魔法圖書館。" },
+        { w: "STAR", h: "晚上在天空中一閃一閃亮晶晶的東西。" }
+    ];
+
+    let currentQuestionIndex = 0;
+    let targetWord = "";
+    let displayArray = [];
+    let lives = 5;
+
+    // 語音朗讀功能
+    function speakEnglish(text, pitchLevel = 1.0, rateLevel = 0.8) {
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US'; 
+            utterance.rate = rateLevel; 
+            utterance.pitch = pitchLevel; 
+            window.speechSynthesis.speak(utterance);
+        }
+    }
+
+    // 將題目順序打亂 (洗牌)
+    function shuffleWords() {
+        for (let i = words.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [words[i], words[j]] = [words[j], words[i]];
+        }
+    }
+
+    function initGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('game-container').style.display = 'block';
+        
+        shuffleWords(); // 遊戲開始前先洗牌
+        currentQuestionIndex = 0; // 重置題號
+        
+        speakEnglish("Welcome to the library.", 0.5); 
+        setTimeout(nextRound, 1500);
+    }
+
+    function nextRound() {
+        // 檢查是否已經玩完 10 題
+        if (currentQuestionIndex >= words.length) {
+            gameComplete();
+            return;
+        }
+
+        const item = words[currentQuestionIndex];
+        targetWord = item.w;
+        displayArray = Array(targetWord.length).fill("_");
+        lives = 5;
+
+        // 更新標題顯示第幾題
+        document.getElementById('level-title').innerText = `幽靈圖書館 (第 ${currentQuestionIndex + 1} 關)`;
+        document.getElementById('word-display').innerText = displayArray.join(" ");
+        document.getElementById('hint').innerText = "提示：" + item.h;
+        document.getElementById('message').innerText = "";
+        document.getElementById('next-btn').style.display = "none";
+        document.getElementById('ghost-icon').innerText = "👻";
+        
+        updateLives();
+        createKeyboard();
+        
+        speakEnglish(targetWord.length + " letters.", 0.5);
+    }
+
+    function createKeyboard() {
+        const keyboard = document.getElementById('keyboard');
+        keyboard.innerHTML = "";
+        const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        for (let l of letters) {
+            let btn = document.createElement('button');
+            btn.innerText = l;
+            btn.classList.add('letter-btn');
+            btn.onclick = () => handleGuess(l, btn);
+            keyboard.appendChild(btn);
+        }
+    }
+
+    function handleGuess(letter, btn) {
+        btn.disabled = true;
+        
+        if (targetWord.includes(letter)) {
+            for (let i = 0; i < targetWord.length; i++) {
+                if (targetWord[i] === letter) displayArray[i] = letter;
+            }
+            document.getElementById('word-display').innerText = displayArray.join(" ");
+            speakEnglish(letter, 1.2, 0.9); 
+            checkWin();
+        } else {
+            lives--;
+            updateLives();
+            speakEnglish("Oops", 0.5, 0.7); 
+            checkLoss();
+        }
+    }
+
+    function updateLives() {
+        let candleStr = "";
+        for (let i = 0; i < lives; i++) candleStr += "🕯️";
+        document.getElementById('candles').innerText = candleStr || "💨 (全滅了)";
+    }
+
+    function checkWin() {
+        if (!displayArray.includes("_")) {
+            document.getElementById('message').innerText = "🎉 答對了！單字是：" + targetWord;
+            document.getElementById('message').style.color = "#6ab04c";
+            
+            setTimeout(() => { speakEnglish(targetWord, 1.0, 0.8); }, 500); 
+            
+            currentQuestionIndex++; // 準備進入下一題
+            disableAllButtons();
+            showNextButton("下一關");
+        }
+    }
+
+    function checkLoss() {
+        if (lives <= 0) {
+            document.getElementById('message').innerText = "😨 蠟燭熄滅了！答案是：" + targetWord;
+            document.getElementById('message').style.color = "#eb4d4b";
+            document.getElementById('ghost-icon').innerText = "😈";
+            
+            setTimeout(() => { speakEnglish(targetWord, 0.4, 0.6); }, 500); 
+
+            currentQuestionIndex++; // 失敗一樣進入下一題
+            disableAllButtons();
+            showNextButton("下一關");
+        }
+    }
+
+    function showNextButton(text) {
+        const nextBtn = document.getElementById('next-btn');
+        nextBtn.style.display = "inline-block";
+        nextBtn.innerText = text;
+        
+        if (currentQuestionIndex >= words.length) {
+            nextBtn.innerText = "查看結果";
+        }
+    }
+
+    function disableAllButtons() {
+        const btns = document.querySelectorAll('.letter-btn');
+        btns.forEach(b => b.disabled = true);
+    }
+
+    // 10題全部結束後的畫面
+    function gameComplete() {
+        document.getElementById('level-title').innerText = "挑戰完成！";
+        document.getElementById('hint').innerText = "恭喜你！已經找出了所有圖書館裡的秘密單字！";
+        document.getElementById('word-display').innerText = "🏆";
+        document.getElementById('keyboard').innerHTML = ""; // 清空鍵盤
+        document.getElementById('lives-container').style.display = "none";
+        document.getElementById('next-btn').style.display = "none";
+        document.getElementById('message').innerText = "";
+        document.getElementById('ghost-icon').innerText = "✨";
+        
+        speakEnglish("Congratulations! You finished the game.", 1.2, 0.9);
+    }
+</script>
+
+</body>
+</html>
